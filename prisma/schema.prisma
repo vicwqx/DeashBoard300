@@ -1,0 +1,386 @@
+// Prisma schema — Nexus (CRM de Proteção Veicular)
+// Modelo de dados para gestão comercial multi-nível (Admin / Gestor / Colaborador)
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Enums ----------
+
+enum Role {
+  ADMIN
+  GESTOR
+  COLABORADOR
+}
+
+enum UserStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum GoalPeriod {
+  MONTHLY
+  QUARTERLY
+  YEARLY
+}
+
+// Etapas do funil de proteção veicular (quadro Kanban)
+enum LeadStage {
+  CONTATO_REALIZADO
+  INTERACAO
+  COTACAO
+  NEGOCIACAO
+  FECHAMENTO
+  PENDENCIA
+  VISTORIA
+  ATIVO
+}
+
+enum LeadSource {
+  MANUAL
+  EXECUTIVE_LINK
+  AFFILIATE_LINK
+  IMPORT
+}
+
+enum AnnouncementPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
+enum NotificationType {
+  ANNOUNCEMENT
+  GOAL
+  SALE
+  SYSTEM
+  APPROVAL
+}
+
+enum RequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AuditAction {
+  LOGIN
+  LOGIN_FAILED
+  CREATE
+  UPDATE
+  DELETE
+  PASSWORD_RESET
+  PASSWORD_CHANGE
+  STATUS_CHANGE
+}
+
+// ---------- Core: Team & User ----------
+
+model Team {
+  id        String   @id @default(cuid())
+  name      String
+  managerId String?
+  manager   User?    @relation("TeamManager", fields: [managerId], references: [id])
+  members   User[]   @relation("TeamMembers")
+
+  goals         Goal[]
+  leads         Lead[]
+  announcements Announcement[]
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  @@index([managerId])
+}
+
+model User {
+  id             String     @id @default(cuid())
+  name           String
+  email          String     @unique
+  passwordHash   String
+  role           Role       @default(COLABORADOR)
+  position       String? // cargo
+  phone          String?
+  cpf            String?
+  avatarUrl      String?
+  status         UserStatus @default(ACTIVE)
+  admissionDate  DateTime?
+  commissionRate Float      @default(0.03)
+
+  // Links pessoais para captação de leads
+  executiveCode String? @unique
+  affiliateCode String? @unique
+
+  teamId String?
+  team   Team?   @relation("TeamMembers", fields: [teamId], references: [id])
+
+  managerId String?
+  manager   User?   @relation("ManagedUsers", fields: [managerId], references: [id])
+  reports   User[]  @relation("ManagedUsers")
+
+  managedTeams Team[] @relation("TeamManager")
+
+  leads               Lead[]
+  dailyLogs           DailyLog[]
+  goals               Goal[]
+  notifications       Notification[]
+  announcements       Announcement[]        @relation("AnnouncementAuthor")
+  auditLogs           AuditLog[]             @relation("AuditActor")
+  documents           Document[]
+  trainingProgress    TrainingProgress[]
+  achievements        Achievement[]
+  agendaEvents        AgendaEvent[]
+  requestsMade        ApprovalRequest[]      @relation("Requester")
+  requestsReviewed    ApprovalRequest[]      @relation("Reviewer")
+  passwordResetTokens PasswordResetToken[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([teamId])
+  @@index([managerId])
+  @@index([role])
+}
+
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  token     String    @unique
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// ---------- Commercial data ----------
+
+model Goal {
+  id           String     @id @default(cuid())
+  period       GoalPeriod
+  year         Int
+  month        Int? // 1-12, usado quando period = MONTHLY
+  quarter      Int? // 1-4, usado quando period = QUARTERLY
+  targetAmount Float
+
+  userId String?
+  user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  teamId String?
+  team   Team?   @relation(fields: [teamId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([teamId])
+  @@index([year, month])
+}
+
+// Lead/cotação de proteção veicular — card do quadro Kanban
+model Lead {
+  id     String  @id @default(cuid())
+  userId String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId String?
+  team   Team?   @relation(fields: [teamId], references: [id])
+
+  clientName  String
+  clientPhone String?
+
+  vehicleModel String
+  plate        String?
+
+  originalValue Float? // preço "de" (riscado)
+  amount        Float // preço "por" (valor da proposta/plano)
+
+  stage      LeadStage  @default(CONTATO_REALIZADO)
+  subStatus  String? // rótulo livre por etapa (ex: "Aguardando", "Assinado")
+  tags       String[]   @default([])
+  source     LeadSource @default(MANUAL)
+
+  lost       Boolean @default(false)
+  lostReason String?
+
+  stageEnteredAt    DateTime  @default(now())
+  lastInteractionAt DateTime  @default(now())
+  closedAt          DateTime?
+
+  activities LeadActivity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([userId])
+  @@index([teamId])
+  @@index([stage])
+  @@index([createdAt])
+}
+
+model LeadActivity {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  title     String
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+}
+
+// Lançamento diário do vendedor (cotações, vendas, ativações)
+model DailyLog {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date             DateTime
+  quotesCount      Int      @default(0)
+  salesCount       Int      @default(0)
+  activationsCount Int      @default(0)
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@index([date])
+}
+
+model AgendaEvent {
+  id          String   @id @default(cuid())
+  title       String
+  description String?
+  date        DateTime
+  userId      String?
+  user        User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId      String?
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+  @@index([teamId])
+  @@index([date])
+}
+
+model Achievement {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  icon        String   @default("trophy")
+  achievedAt  DateTime @default(now())
+
+  @@index([userId])
+}
+
+model ApprovalRequest {
+  id          String        @id @default(cuid())
+  requesterId String
+  requester   User          @relation("Requester", fields: [requesterId], references: [id], onDelete: Cascade)
+  type        String
+  description String
+  status      RequestStatus @default(PENDING)
+  reviewerId  String?
+  reviewer    User?         @relation("Reviewer", fields: [reviewerId], references: [id])
+  reviewedAt  DateTime?
+  createdAt   DateTime      @default(now())
+
+  @@index([requesterId])
+  @@index([status])
+}
+
+// ---------- Communication ----------
+
+model Announcement {
+  id        String               @id @default(cuid())
+  authorId  String
+  author    User                 @relation("AnnouncementAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  title     String
+  body      String
+  priority  AnnouncementPriority @default(NORMAL)
+  teamId    String? // null = broadcast para todos
+  team      Team?                @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  createdAt DateTime             @default(now())
+
+  @@index([authorId])
+  @@index([teamId])
+}
+
+model Notification {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      NotificationType
+  title     String
+  body      String
+  link      String?
+  read      Boolean          @default(false)
+  createdAt DateTime         @default(now())
+
+  @@index([userId])
+  @@index([read])
+}
+
+// ---------- Content ----------
+
+model Document {
+  id         String   @id @default(cuid())
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  url        String
+  category   String   @default("geral")
+  uploadedAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model Training {
+  id          String             @id @default(cuid())
+  title       String
+  description String
+  url         String?
+  createdAt   DateTime           @default(now())
+  progress    TrainingProgress[]
+}
+
+model TrainingProgress {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  trainingId  String
+  training    Training  @relation(fields: [trainingId], references: [id], onDelete: Cascade)
+  completed   Boolean   @default(false)
+  completedAt DateTime?
+
+  @@unique([userId, trainingId])
+}
+
+// ---------- Governance ----------
+
+model AuditLog {
+  id        String      @id @default(cuid())
+  actorId   String?
+  actor     User?       @relation("AuditActor", fields: [actorId], references: [id])
+  action    AuditAction
+  entity    String
+  entityId  String?
+  details   String?
+  ipAddress String?
+  createdAt DateTime    @default(now())
+
+  @@index([actorId])
+  @@index([action])
+  @@index([createdAt])
+}
+
+model SystemSetting {
+  id    String @id @default(cuid())
+  key   String @unique
+  value String
+}
