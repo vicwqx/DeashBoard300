@@ -1,47 +1,50 @@
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { FunnelChart } from "@/components/dashboard/funnel-chart";
+import { SaleFormDialog } from "@/components/sales/sale-form-dialog";
+import { SalesTable, type SaleRow } from "@/components/sales/sales-table";
 import { getFunnel } from "@/lib/data/dashboard";
 import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { formatCurrency, formatDate, initials } from "@/lib/utils";
-
-const STAGE_LABELS: Record<string, string> = {
-  LEAD: "Lead",
-  CONTATO: "Contato",
-  PROPOSTA: "Proposta",
-  NEGOCIACAO: "Negociação",
-};
-
-const STAGE_VARIANT: Record<string, "secondary" | "warning" | "outline"> = {
-  LEAD: "secondary",
-  CONTATO: "outline",
-  PROPOSTA: "warning",
-  NEGOCIACAO: "warning",
-};
 
 export default async function GestorFunnelPage() {
   const session = await requireRole(["GESTOR", "ADMIN"]);
   const teamId = session.user.teamId;
   const scope = teamId ? ({ level: "TEAM" as const, teamId }) : ({ level: "GLOBAL" as const });
 
-  const [funnel, openDeals] = await Promise.all([
+  const [funnel, openDeals, teamMembers] = await Promise.all([
     getFunnel(scope),
     prisma.sale.findMany({
       where: { teamId: teamId ?? undefined, stage: { in: ["LEAD", "CONTATO", "PROPOSTA", "NEGOCIACAO"] } },
-      include: { user: { select: { name: true, avatarUrl: true } } },
+      include: { user: { select: { name: true } } },
       orderBy: { createdAt: "desc" },
       take: 50,
     }),
+    prisma.user.findMany({
+      where: { teamId: teamId ?? undefined, status: "ACTIVE" },
+      orderBy: { name: "asc" },
+      select: { id: true, name: true },
+    }),
   ]);
+
+  const rows: SaleRow[] = openDeals.map((deal) => ({
+    id: deal.id,
+    clientName: deal.clientName,
+    product: deal.product,
+    amount: deal.amount,
+    stage: deal.stage,
+    createdAt: deal.createdAt.toISOString(),
+    closedAt: deal.closedAt ? deal.closedAt.toISOString() : null,
+    sellerName: deal.user.name,
+  }));
 
   return (
     <div className="flex flex-col gap-6">
-      <div>
-        <h1 className="text-2xl font-semibold tracking-tight">Funil de Vendas</h1>
-        <p className="text-sm text-muted-foreground">Oportunidades em aberto da sua equipe.</p>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">Funil de Vendas</h1>
+          <p className="text-sm text-muted-foreground">Oportunidades em aberto da sua equipe.</p>
+        </div>
+        <SaleFormDialog members={teamMembers} defaultUserId={session.user.id} />
       </div>
 
       <Card>
@@ -58,47 +61,7 @@ export default async function GestorFunnelPage() {
         <div className="border-b border-border px-5 py-3">
           <p className="text-sm font-medium">Oportunidades em aberto</p>
         </div>
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Vendedor</TableHead>
-              <TableHead>Cliente</TableHead>
-              <TableHead>Produto</TableHead>
-              <TableHead>Valor</TableHead>
-              <TableHead>Etapa</TableHead>
-              <TableHead>Criado em</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {openDeals.map((deal) => (
-              <TableRow key={deal.id}>
-                <TableCell>
-                  <div className="flex items-center gap-2">
-                    <Avatar className="size-7">
-                      {deal.user.avatarUrl && <AvatarImage src={deal.user.avatarUrl} alt={deal.user.name} />}
-                      <AvatarFallback>{initials(deal.user.name)}</AvatarFallback>
-                    </Avatar>
-                    <span className="text-sm">{deal.user.name}</span>
-                  </div>
-                </TableCell>
-                <TableCell className="text-sm">{deal.clientName}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">{deal.product}</TableCell>
-                <TableCell className="text-sm font-medium">{formatCurrency(deal.amount)}</TableCell>
-                <TableCell>
-                  <Badge variant={STAGE_VARIANT[deal.stage] ?? "outline"}>{STAGE_LABELS[deal.stage] ?? deal.stage}</Badge>
-                </TableCell>
-                <TableCell className="text-sm text-muted-foreground">{formatDate(deal.createdAt)}</TableCell>
-              </TableRow>
-            ))}
-            {openDeals.length === 0 && (
-              <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-sm text-muted-foreground">
-                  Nenhuma oportunidade em aberto.
-                </TableCell>
-              </TableRow>
-            )}
-          </TableBody>
-        </Table>
+        <SalesTable sales={rows} showSeller />
       </Card>
     </div>
   );
