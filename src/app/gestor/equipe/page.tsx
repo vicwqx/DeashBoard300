@@ -19,7 +19,9 @@ export default async function GestorTeamPage() {
     members.map(async (member) => {
       const [progress, dealsWon] = await Promise.all([
         getGoalProgress({ level: "USER", userId: member.id }),
-        prisma.sale.count({ where: { userId: member.id, stage: "GANHO", closedAt: { gte: monthStart, lt: monthEnd } } }),
+        prisma.lead.count({
+          where: { userId: member.id, stage: "ATIVO", lost: false, closedAt: { gte: monthStart, lt: monthEnd } },
+        }),
       ]);
       return {
         id: member.id,

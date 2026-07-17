@@ -1,19 +1,21 @@
-import { DollarSign, Trophy, Wallet, Target } from "lucide-react";
+import { DollarSign, Percent, Trophy, Wallet } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { StatCard } from "@/components/dashboard/stat-card";
 import { GoalProgressCard } from "@/components/dashboard/goal-progress-card";
-import { RevenueChart } from "@/components/dashboard/revenue-chart";
+import { SalesSummaryChart } from "@/components/dashboard/sales-summary-chart";
 import { RankingList } from "@/components/dashboard/ranking-list";
 import { AgendaList } from "@/components/colaborador/agenda-list";
 import { AchievementsList } from "@/components/colaborador/achievements-list";
-import { RecentSalesList } from "@/components/colaborador/recent-sales-list";
-import { getGoalProgress, getMonthlyEvolution, getRanking } from "@/lib/data/dashboard";
+import { LinkCards } from "@/components/colaborador/link-cards";
+import { NegotiationsTable, type NegotiationRow } from "@/components/colaborador/negotiations-table";
+import { LeadFormDialog } from "@/components/leads/lead-form-dialog";
+import { getGoalProgress, getKpis, getRanking } from "@/lib/data/dashboard";
 import { requireRole } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { formatCurrency, initials } from "@/lib/utils";
+import { formatCurrency, formatPercent, initials } from "@/lib/utils";
 
 export default async function ColaboradorDashboardPage() {
   const session = await requireRole(["COLABORADOR", "ADMIN"]);
@@ -26,11 +28,16 @@ export default async function ColaboradorDashboardPage() {
 
   const rankingScope = me.teamId ? ({ level: "TEAM" as const, teamId: me.teamId }) : ({ level: "GLOBAL" as const });
 
-  const [goalProgress, monthlyEvolution, fullRanking, sales, achievements, agenda] = await Promise.all([
+  const since = new Date();
+  since.setDate(since.getDate() - 6);
+  since.setHours(0, 0, 0, 0);
+
+  const [goalProgress, kpis, fullRanking, dailyLogs, leads, achievements, agenda] = await Promise.all([
     getGoalProgress({ level: "USER", userId }),
-    getMonthlyEvolution({ level: "USER", userId }, 6),
+    getKpis({ level: "USER", userId }),
     getRanking(rankingScope, 100),
-    prisma.sale.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 8 }),
+    prisma.dailyLog.findMany({ where: { userId, date: { gte: since } }, orderBy: { date: "asc" } }),
+    prisma.lead.findMany({ where: { userId }, orderBy: { createdAt: "desc" }, take: 30 }),
     prisma.achievement.findMany({ where: { userId }, orderBy: { achievedAt: "desc" }, take: 4 }),
     prisma.agendaEvent.findMany({
       where: { OR: [{ userId }, { teamId: me.teamId ?? undefined }], date: { gte: new Date() } },
@@ -42,6 +49,36 @@ export default async function ColaboradorDashboardPage() {
   const myPosition = fullRanking.find((entry) => entry.userId === userId)?.position ?? null;
   const commissionEstimate = goalProgress.achieved * me.commissionRate;
 
+  const summaryByDay = new Map<string, { quotes: number; sales: number }>();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(since);
+    d.setDate(d.getDate() + i);
+    summaryByDay.set(d.toISOString().slice(0, 10), { quotes: 0, sales: 0 });
+  }
+  for (const log of dailyLogs) {
+    const key = log.date.toISOString().slice(0, 10);
+    if (summaryByDay.has(key)) {
+      summaryByDay.set(key, { quotes: log.quotesCount, sales: log.salesCount });
+    }
+  }
+  const summaryData = Array.from(summaryByDay.entries()).map(([date, value]) => ({
+    label: new Intl.DateTimeFormat("pt-BR", { day: "2-digit", month: "2-digit" }).format(new Date(date)),
+    ...value,
+  }));
+
+  const negotiations: NegotiationRow[] = leads.map((lead) => ({
+    id: lead.id,
+    date: lead.createdAt.toISOString(),
+    vehicleModel: lead.vehicleModel,
+    amount: lead.amount,
+    stage: lead.stage,
+    lost: lead.lost,
+  }));
+
+  const baseUrl = process.env.NEXTAUTH_URL ?? "http://localhost:3000";
+  const executiveUrl = me.executiveCode ? `${baseUrl}/cotacao/${me.executiveCode}` : null;
+  const affiliateUrl = me.affiliateCode ? `${baseUrl}/cotacao/${me.affiliateCode}` : null;
+
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -51,29 +88,29 @@ export default async function ColaboradorDashboardPage() {
             <AvatarFallback className="text-base">{initials(me.name)}</AvatarFallback>
           </Avatar>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight">Olá, {me.name.split(" ")[0]}</h1>
+            <h1 className="text-2xl font-semibold tracking-tight">Bem-vindo(a), {me.name.split(" ")[0]}!</h1>
             <p className="text-sm text-muted-foreground">
-              {me.position ?? "Vendedor(a)"} {me.team && <>· {me.team.name}</>}
+              {me.position ?? "Consultor(a)"} {me.team && <>· {me.team.name}</>}
             </p>
           </div>
         </div>
-        {myPosition && (
-          <Badge variant="outline" className="gap-1.5 text-sm">
-            <Trophy className="size-3.5 text-primary" /> {myPosition}º lugar no ranking
-          </Badge>
-        )}
+        <div className="flex items-center gap-2">
+          {myPosition && (
+            <Badge variant="outline" className="gap-1.5 text-sm">
+              <Trophy className="size-3.5 text-primary" /> {myPosition}º lugar
+            </Badge>
+          )}
+          <LeadFormDialog />
+        </div>
       </div>
 
+      <LinkCards executiveUrl={executiveUrl} affiliateUrl={affiliateUrl} />
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <StatCard label="Receita do mês" value={formatCurrency(goalProgress.achieved)} icon={<DollarSign className="size-4.5" />} index={0} />
+        <StatCard label="Total vendas (mês)" value={formatCurrency(goalProgress.achieved)} icon={<DollarSign className="size-4.5" />} growth={kpis.revenueGrowth} index={0} />
         <StatCard label="Comissão estimada" value={formatCurrency(commissionEstimate)} icon={<Wallet className="size-4.5" />} index={1} />
-        <StatCard label="Meta do mês" value={formatCurrency(goalProgress.target)} icon={<Target className="size-4.5" />} index={2} />
-        <StatCard
-          label="Posição no ranking"
-          value={myPosition ? `${myPosition}º` : "—"}
-          icon={<Trophy className="size-4.5" />}
-          index={3}
-        />
+        <StatCard label="Taxa de conversão" value={formatPercent(kpis.conversionRate)} icon={<Percent className="size-4.5" />} index={2} />
+        <StatCard label="Posição no ranking" value={myPosition ? `${myPosition}º` : "—"} icon={<Trophy className="size-4.5" />} index={3} />
       </div>
 
       <GoalProgressCard title="Minha meta (mês)" target={goalProgress.target} achieved={goalProgress.achieved} percent={goalProgress.percent} />
@@ -81,11 +118,11 @@ export default async function ColaboradorDashboardPage() {
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <Card className="xl:col-span-2">
           <CardHeader>
-            <CardTitle>Evolução mensal</CardTitle>
-            <CardDescription>Sua receita nos últimos 6 meses.</CardDescription>
+            <CardTitle>Resumo de vendas</CardTitle>
+            <CardDescription>Cotações e vendas lançadas nos últimos 7 dias.</CardDescription>
           </CardHeader>
           <CardContent>
-            <RevenueChart data={monthlyEvolution} />
+            <SalesSummaryChart data={summaryData} />
           </CardContent>
         </Card>
         <Card>
@@ -106,24 +143,9 @@ export default async function ColaboradorDashboardPage() {
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
-        <Card>
-          <CardHeader>
-            <CardTitle>Últimas vendas</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <RecentSalesList
-              sales={sales.map((s) => ({
-                id: s.id,
-                clientName: s.clientName,
-                product: s.product,
-                amount: s.amount,
-                stage: s.stage,
-                createdAt: s.createdAt.toISOString(),
-              }))}
-            />
-          </CardContent>
-        </Card>
+      <NegotiationsTable rows={negotiations} />
+
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader>
             <CardTitle>Conquistas</CardTitle>

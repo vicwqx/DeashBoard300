@@ -43,11 +43,12 @@ export function DashboardShell({
           <span className="flex size-8 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent shadow-lg shadow-primary/20">
             <Sparkles className="size-4 text-white" />
           </span>
-          <span className="text-sm font-semibold tracking-tight">Nexus Comercial</span>
+          <span className="text-sm font-semibold tracking-tight">Nexus</span>
         </Link>
         <div className="mt-2 flex-1 overflow-y-auto scrollbar-thin">
           <SidebarNav items={navItems} />
         </div>
+        <p className="px-5 py-3 text-[10px] text-muted-foreground/50">Desenvolvido por Victor Luis</p>
       </aside>
 
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
@@ -57,12 +58,13 @@ export function DashboardShell({
               <span className="flex size-7 items-center justify-center rounded-lg bg-gradient-to-br from-primary to-accent">
                 <Sparkles className="size-3.5 text-white" />
               </span>
-              Nexus Comercial
+              Nexus
             </SheetTitle>
           </SheetHeader>
           <div className="flex-1 overflow-y-auto scrollbar-thin">
             <SidebarNav items={navItems} onNavigate={() => setMobileOpen(false)} />
           </div>
+          <p className="px-4 py-3 text-[10px] text-muted-foreground/50">Desenvolvido por Victor Luis</p>
         </SheetContent>
       </Sheet>
 

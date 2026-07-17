@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { LEAD_STAGE_OPTIONS } from "@/lib/lead-stages";
 
 const ALL = "__all__";
 
@@ -40,7 +41,7 @@ export function ReportsView({
     <div className="flex flex-col gap-4">
       <div>
         <h1 className="text-2xl font-semibold tracking-tight">Relatórios</h1>
-        <p className="text-sm text-muted-foreground">Exporte dados de vendas com filtros personalizados.</p>
+        <p className="text-sm text-muted-foreground">Exporte dados de leads e cotações com filtros personalizados.</p>
       </div>
 
       <Card>
@@ -100,12 +101,11 @@ export function ReportsView({
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>Todas</SelectItem>
-                  <SelectItem value="LEAD">Lead</SelectItem>
-                  <SelectItem value="CONTATO">Contato</SelectItem>
-                  <SelectItem value="PROPOSTA">Proposta</SelectItem>
-                  <SelectItem value="NEGOCIACAO">Negociação</SelectItem>
-                  <SelectItem value="GANHO">Ganho</SelectItem>
-                  <SelectItem value="PERDIDO">Perdido</SelectItem>
+                  {LEAD_STAGE_OPTIONS.map((option) => (
+                    <SelectItem key={option.value} value={option.value}>
+                      {option.label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
@@ -113,17 +113,17 @@ export function ReportsView({
 
           <div className="flex flex-wrap gap-3 pt-2">
             <Button asChild>
-              <a href={`/api/reports/sales?format=csv&${query}`}>
+              <a href={`/api/reports/leads?format=csv&${query}`}>
                 <FileDown /> Exportar CSV
               </a>
             </Button>
             <Button asChild variant="secondary">
-              <a href={`/api/reports/sales?format=xlsx&${query}`}>
+              <a href={`/api/reports/leads?format=xlsx&${query}`}>
                 <FileSpreadsheet /> Exportar Excel
               </a>
             </Button>
             <Button asChild variant="secondary">
-              <a href={`/api/reports/sales?format=pdf&${query}`}>
+              <a href={`/api/reports/leads?format=pdf&${query}`}>
                 <FileText /> Exportar PDF
               </a>
             </Button>

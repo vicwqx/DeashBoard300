@@ -1,8 +1,9 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { LEAD_STAGE_LABELS } from "@/lib/lead-stages";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
-export interface SalesReportFilters {
+export interface LeadReportFilters {
   from?: string;
   to?: string;
   userId?: string;
@@ -10,23 +11,25 @@ export interface SalesReportFilters {
   stage?: string;
 }
 
-export interface SalesReportRow {
+export interface LeadReportRow {
   id: string;
   clientName: string;
-  product: string;
+  vehicleModel: string;
+  plate: string;
   amount: number;
   stage: string;
+  lost: boolean;
   sellerName: string;
   teamName: string;
   createdAt: Date;
   closedAt: Date | null;
 }
 
-export async function fetchSalesReportRows(
-  filters: SalesReportFilters,
-  baseWhere: Prisma.SaleWhereInput,
-): Promise<SalesReportRow[]> {
-  const where: Prisma.SaleWhereInput = { ...baseWhere };
+export async function fetchLeadReportRows(
+  filters: LeadReportFilters,
+  baseWhere: Prisma.LeadWhereInput,
+): Promise<LeadReportRow[]> {
+  const where: Prisma.LeadWhereInput = { ...baseWhere };
 
   if (filters.from || filters.to) {
     where.createdAt = {
@@ -36,38 +39,46 @@ export async function fetchSalesReportRows(
   }
   if (filters.userId) where.userId = filters.userId;
   if (filters.teamId) where.teamId = filters.teamId;
-  if (filters.stage) where.stage = filters.stage as Prisma.EnumFunnelStageFilter["equals"];
+  if (filters.stage) where.stage = filters.stage as Prisma.EnumLeadStageFilter["equals"];
 
-  const sales = await prisma.sale.findMany({
+  const leads = await prisma.lead.findMany({
     where,
     include: { user: { select: { name: true } }, team: { select: { name: true } } },
     orderBy: { createdAt: "desc" },
     take: 5000,
   });
 
-  return sales.map((sale) => ({
-    id: sale.id,
-    clientName: sale.clientName,
-    product: sale.product,
-    amount: sale.amount,
-    stage: sale.stage,
-    sellerName: sale.user.name,
-    teamName: sale.team?.name ?? "—",
-    createdAt: sale.createdAt,
-    closedAt: sale.closedAt,
+  return leads.map((lead) => ({
+    id: lead.id,
+    clientName: lead.clientName,
+    vehicleModel: lead.vehicleModel,
+    plate: lead.plate ?? "",
+    amount: lead.amount,
+    stage: lead.stage,
+    lost: lead.lost,
+    sellerName: lead.user.name,
+    teamName: lead.team?.name ?? "—",
+    createdAt: lead.createdAt,
+    closedAt: lead.closedAt,
   }));
 }
 
-export function rowsToCsv(rows: SalesReportRow[]): string {
-  const header = ["Cliente", "Produto", "Valor", "Etapa", "Vendedor", "Equipe", "Criado em", "Fechado em"];
+function stageLabel(row: LeadReportRow) {
+  if (row.lost) return "Perdido";
+  return LEAD_STAGE_LABELS[row.stage] ?? row.stage;
+}
+
+export function rowsToCsv(rows: LeadReportRow[]): string {
+  const header = ["Cliente", "Veículo", "Placa", "Valor", "Etapa", "Vendedor", "Equipe", "Criado em", "Fechado em"];
   const escape = (value: string) => `"${value.replace(/"/g, '""')}"`;
 
   const lines = rows.map((row) =>
     [
       escape(row.clientName),
-      escape(row.product),
+      escape(row.vehicleModel),
+      escape(row.plate),
       row.amount.toFixed(2),
-      escape(row.stage),
+      escape(stageLabel(row)),
       escape(row.sellerName),
       escape(row.teamName),
       formatDate(row.createdAt),
@@ -78,16 +89,17 @@ export function rowsToCsv(rows: SalesReportRow[]): string {
   return [header.join(","), ...lines].join("\n");
 }
 
-export async function rowsToXlsx(rows: SalesReportRow[]): Promise<Buffer> {
+export async function rowsToXlsx(rows: LeadReportRow[]): Promise<Buffer> {
   const { default: ExcelJS } = await import("exceljs");
   const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet("Vendas");
+  const sheet = workbook.addWorksheet("Leads");
 
   sheet.columns = [
     { header: "Cliente", key: "clientName", width: 28 },
-    { header: "Produto", key: "product", width: 22 },
+    { header: "Veículo", key: "vehicleModel", width: 26 },
+    { header: "Placa", key: "plate", width: 12 },
     { header: "Valor", key: "amount", width: 14 },
-    { header: "Etapa", key: "stage", width: 14 },
+    { header: "Etapa", key: "stage", width: 16 },
     { header: "Vendedor", key: "sellerName", width: 22 },
     { header: "Equipe", key: "teamName", width: 18 },
     { header: "Criado em", key: "createdAt", width: 14 },
@@ -98,9 +110,10 @@ export async function rowsToXlsx(rows: SalesReportRow[]): Promise<Buffer> {
   for (const row of rows) {
     sheet.addRow({
       clientName: row.clientName,
-      product: row.product,
+      vehicleModel: row.vehicleModel,
+      plate: row.plate,
       amount: row.amount,
-      stage: row.stage,
+      stage: stageLabel(row),
       sellerName: row.sellerName,
       teamName: row.teamName,
       createdAt: formatDate(row.createdAt),
@@ -113,7 +126,7 @@ export async function rowsToXlsx(rows: SalesReportRow[]): Promise<Buffer> {
   return Buffer.from(buffer);
 }
 
-export async function rowsToPdf(rows: SalesReportRow[], title: string): Promise<Buffer> {
+export async function rowsToPdf(rows: LeadReportRow[], title: string): Promise<Buffer> {
   const { jsPDF } = await import("jspdf");
   const autoTable = (await import("jspdf-autotable")).default;
 
@@ -125,12 +138,13 @@ export async function rowsToPdf(rows: SalesReportRow[], title: string): Promise<
 
   autoTable(doc, {
     startY: 28,
-    head: [["Cliente", "Produto", "Valor", "Etapa", "Vendedor", "Equipe", "Criado em"]],
+    head: [["Cliente", "Veículo", "Placa", "Valor", "Etapa", "Vendedor", "Equipe", "Criado em"]],
     body: rows.map((row) => [
       row.clientName,
-      row.product,
+      row.vehicleModel,
+      row.plate,
       formatCurrency(row.amount),
-      row.stage,
+      stageLabel(row),
       row.sellerName,
       row.teamName,
       formatDate(row.createdAt),

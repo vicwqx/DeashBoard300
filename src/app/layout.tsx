@@ -14,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Nexus Comercial | Dashboard Empresarial",
-  description: "Plataforma de gestão comercial para equipes de vendas.",
+  title: "Nexus | CRM de Proteção Veicular",
+  description: "Plataforma de gestão comercial para equipes de proteção veicular.",
 };
 
 export default function RootLayout({

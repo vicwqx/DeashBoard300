@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 import { auth } from "@/auth";
-import { fetchSalesReportRows, rowsToCsv, rowsToPdf, rowsToXlsx } from "@/lib/reports/sales-report";
+import { fetchLeadReportRows, rowsToCsv, rowsToPdf, rowsToXlsx } from "@/lib/reports/leads-report";
 import type { Prisma } from "@/generated/prisma/client";
 
 export async function GET(request: NextRequest) {
@@ -18,26 +18,26 @@ export async function GET(request: NextRequest) {
   const teamId = searchParams.get("teamId") ?? undefined;
   const stage = searchParams.get("stage") ?? undefined;
 
-  const baseWhere: Prisma.SaleWhereInput = session.user.role === "GESTOR" ? { teamId: session.user.teamId ?? undefined } : {};
+  const baseWhere: Prisma.LeadWhereInput = session.user.role === "GESTOR" ? { teamId: session.user.teamId ?? undefined } : {};
 
-  const rows = await fetchSalesReportRows({ from, to, userId, teamId, stage }, baseWhere);
+  const rows = await fetchLeadReportRows({ from, to, userId, teamId, stage }, baseWhere);
 
   if (format === "xlsx") {
     const buffer = await rowsToXlsx(rows);
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": 'attachment; filename="relatorio-vendas.xlsx"',
+        "Content-Disposition": 'attachment; filename="relatorio-leads.xlsx"',
       },
     });
   }
 
   if (format === "pdf") {
-    const buffer = await rowsToPdf(rows, "Relatório de Vendas");
+    const buffer = await rowsToPdf(rows, "Relatório de Leads — Proteção Veicular");
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": 'attachment; filename="relatorio-vendas.pdf"',
+        "Content-Disposition": 'attachment; filename="relatorio-leads.pdf"',
       },
     });
   }
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
-      "Content-Disposition": 'attachment; filename="relatorio-vendas.csv"',
+      "Content-Disposition": 'attachment; filename="relatorio-leads.csv"',
     },
   });
 }

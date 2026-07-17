@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import type { Scope } from "./scope";
-import { saleScopeWhere, userScopeWhere } from "./scope";
+import { leadScopeWhere, userScopeWhere } from "./scope";
 
 function monthRange(date = new Date()) {
   const start = new Date(date.getFullYear(), date.getMonth(), 1);
@@ -19,34 +19,44 @@ function growth(current: number, previous: number) {
   return (current - previous) / previous;
 }
 
+const OPEN_STAGES = [
+  "CONTATO_REALIZADO",
+  "INTERACAO",
+  "COTACAO",
+  "NEGOCIACAO",
+  "FECHAMENTO",
+  "PENDENCIA",
+  "VISTORIA",
+] as const;
+
 export async function getKpis(scope: Scope) {
-  const where = saleScopeWhere(scope);
+  const where = leadScopeWhere(scope);
   const { start: curStart, end: curEnd } = monthRange();
   const { start: prevStart, end: prevEnd } = previousMonthRange();
 
-  const [curWon, prevWon, curOpen, curLost, allCurrentMonth] = await Promise.all([
-    prisma.sale.aggregate({
-      where: { ...where, stage: "GANHO", closedAt: { gte: curStart, lt: curEnd } },
+  const [curActive, prevActive, curOpen, curLost, allCurrentMonth] = await Promise.all([
+    prisma.lead.aggregate({
+      where: { ...where, stage: "ATIVO", lost: false, closedAt: { gte: curStart, lt: curEnd } },
       _sum: { amount: true },
       _count: true,
     }),
-    prisma.sale.aggregate({
-      where: { ...where, stage: "GANHO", closedAt: { gte: prevStart, lt: prevEnd } },
+    prisma.lead.aggregate({
+      where: { ...where, stage: "ATIVO", lost: false, closedAt: { gte: prevStart, lt: prevEnd } },
       _sum: { amount: true },
       _count: true,
     }),
-    prisma.sale.count({
-      where: { ...where, stage: { in: ["LEAD", "CONTATO", "PROPOSTA", "NEGOCIACAO"] } },
+    prisma.lead.count({
+      where: { ...where, stage: { in: [...OPEN_STAGES] }, lost: false },
     }),
-    prisma.sale.count({
-      where: { ...where, stage: "PERDIDO", closedAt: { gte: curStart, lt: curEnd } },
+    prisma.lead.count({
+      where: { ...where, lost: true, closedAt: { gte: curStart, lt: curEnd } },
     }),
-    prisma.sale.count({ where: { ...where, createdAt: { gte: curStart, lt: curEnd } } }),
+    prisma.lead.count({ where: { ...where, createdAt: { gte: curStart, lt: curEnd } } }),
   ]);
 
-  const revenue = curWon._sum.amount ?? 0;
-  const prevRevenue = prevWon._sum.amount ?? 0;
-  const dealsWon = curWon._count;
+  const revenue = curActive._sum.amount ?? 0;
+  const prevRevenue = prevActive._sum.amount ?? 0;
+  const dealsWon = curActive._count;
   const closedTotal = dealsWon + curLost;
   const conversionRate = closedTotal > 0 ? dealsWon / closedTotal : 0;
   const avgTicket = dealsWon > 0 ? revenue / dealsWon : 0;
@@ -55,7 +65,7 @@ export async function getKpis(scope: Scope) {
     revenue,
     revenueGrowth: growth(revenue, prevRevenue),
     dealsWon,
-    dealsWonGrowth: growth(dealsWon, prevWon._count),
+    dealsWonGrowth: growth(dealsWon, prevActive._count),
     conversionRate,
     avgTicket,
     openOpportunities: curOpen,
@@ -63,33 +73,31 @@ export async function getKpis(scope: Scope) {
   };
 }
 
-const FUNNEL_STAGES = ["LEAD", "CONTATO", "PROPOSTA", "NEGOCIACAO", "GANHO", "PERDIDO"] as const;
+const FUNNEL_STAGES = [...OPEN_STAGES, "ATIVO"] as const;
 
 export async function getFunnel(scope: Scope) {
-  const where = saleScopeWhere(scope);
-  const { start } = monthRange();
+  const where = leadScopeWhere(scope);
   const ninetyDaysAgo = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
 
-  const grouped = await prisma.sale.groupBy({
+  const grouped = await prisma.lead.groupBy({
     by: ["stage"],
-    where: { ...where, createdAt: { gte: ninetyDaysAgo } },
+    where: { ...where, createdAt: { gte: ninetyDaysAgo }, lost: false },
     _count: true,
   });
 
   const map = new Map(grouped.map((g) => [g.stage, g._count]));
-  void start;
 
   return FUNNEL_STAGES.map((stage) => ({ stage, count: map.get(stage) ?? 0 }));
 }
 
 export async function getDailyEvolution(scope: Scope, days = 14) {
-  const where = saleScopeWhere(scope);
+  const where = leadScopeWhere(scope);
   const since = new Date();
   since.setDate(since.getDate() - (days - 1));
   since.setHours(0, 0, 0, 0);
 
-  const sales = await prisma.sale.findMany({
-    where: { ...where, stage: "GANHO", closedAt: { gte: since } },
+  const leads = await prisma.lead.findMany({
+    where: { ...where, stage: "ATIVO", lost: false, closedAt: { gte: since } },
     select: { amount: true, closedAt: true },
   });
 
@@ -99,10 +107,10 @@ export async function getDailyEvolution(scope: Scope, days = 14) {
     d.setDate(d.getDate() + i);
     buckets.set(d.toISOString().slice(0, 10), 0);
   }
-  for (const sale of sales) {
-    if (!sale.closedAt) continue;
-    const key = sale.closedAt.toISOString().slice(0, 10);
-    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + sale.amount);
+  for (const lead of leads) {
+    if (!lead.closedAt) continue;
+    const key = lead.closedAt.toISOString().slice(0, 10);
+    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + lead.amount);
   }
 
   return Array.from(buckets.entries()).map(([date, value]) => ({
@@ -112,12 +120,12 @@ export async function getDailyEvolution(scope: Scope, days = 14) {
 }
 
 export async function getMonthlyEvolution(scope: Scope, months = 6) {
-  const where = saleScopeWhere(scope);
+  const where = leadScopeWhere(scope);
   const now = new Date();
   const start = new Date(now.getFullYear(), now.getMonth() - (months - 1), 1);
 
-  const sales = await prisma.sale.findMany({
-    where: { ...where, stage: "GANHO", closedAt: { gte: start } },
+  const leads = await prisma.lead.findMany({
+    where: { ...where, stage: "ATIVO", lost: false, closedAt: { gte: start } },
     select: { amount: true, closedAt: true },
   });
 
@@ -126,10 +134,10 @@ export async function getMonthlyEvolution(scope: Scope, months = 6) {
     const d = new Date(now.getFullYear(), now.getMonth() - (months - 1) + i, 1);
     buckets.set(`${d.getFullYear()}-${d.getMonth()}`, 0);
   }
-  for (const sale of sales) {
-    if (!sale.closedAt) continue;
-    const key = `${sale.closedAt.getFullYear()}-${sale.closedAt.getMonth()}`;
-    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + sale.amount);
+  for (const lead of leads) {
+    if (!lead.closedAt) continue;
+    const key = `${lead.closedAt.getFullYear()}-${lead.closedAt.getMonth()}`;
+    if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + lead.amount);
   }
 
   return Array.from(buckets.entries()).map(([key, value]) => {
@@ -176,8 +184,8 @@ export async function getRanking(
       name: true,
       avatarUrl: true,
       team: { select: { name: true } },
-      sales: {
-        where: { stage: "GANHO", closedAt: { gte: start, lt: end } },
+      leads: {
+        where: { stage: "ATIVO", lost: false, closedAt: { gte: start, lt: end } },
         select: { amount: true },
       },
     },
@@ -189,8 +197,8 @@ export async function getRanking(
       name: user.name,
       avatarUrl: user.avatarUrl,
       teamName: user.team?.name ?? null,
-      revenue: user.sales.reduce((acc, s) => acc + s.amount, 0),
-      dealsWon: user.sales.length,
+      revenue: user.leads.reduce((acc, s) => acc + s.amount, 0),
+      dealsWon: user.leads.length,
     }))
     .sort((a, b) => b.revenue - a.revenue)
     .slice(0, limit)
@@ -201,7 +209,7 @@ export async function getRanking(
 
 export async function getGoalProgress(scope: Scope) {
   const now = new Date();
-  const where = saleScopeWhere(scope);
+  const where = leadScopeWhere(scope);
   const { start, end } = monthRange();
 
   const goalWhere = scope.level === "TEAM" ? { teamId: scope.teamId } : scope.level === "USER" ? { userId: scope.userId } : {};
@@ -210,8 +218,8 @@ export async function getGoalProgress(scope: Scope) {
     prisma.goal.findFirst({
       where: { period: "MONTHLY", year: now.getFullYear(), month: now.getMonth() + 1, ...goalWhere },
     }),
-    prisma.sale.aggregate({
-      where: { ...where, stage: "GANHO", closedAt: { gte: start, lt: end } },
+    prisma.lead.aggregate({
+      where: { ...where, stage: "ATIVO", lost: false, closedAt: { gte: start, lt: end } },
       _sum: { amount: true },
     }),
   ]);

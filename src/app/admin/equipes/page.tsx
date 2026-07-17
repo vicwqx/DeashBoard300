@@ -11,7 +11,7 @@ export default async function AdminTeamsPage() {
     include: {
       manager: { select: { name: true, avatarUrl: true } },
       _count: { select: { members: true } },
-      sales: { where: { stage: "GANHO", closedAt: { gte: start, lt: end } }, select: { amount: true } },
+      leads: { where: { stage: "ATIVO", lost: false, closedAt: { gte: start, lt: end } }, select: { amount: true } },
     },
   });
 
@@ -28,7 +28,7 @@ export default async function AdminTeamsPage() {
     managerName: team.manager?.name ?? null,
     managerAvatar: team.manager?.avatarUrl ?? null,
     memberCount: team._count.members,
-    revenue: team.sales.reduce((acc, s) => acc + s.amount, 0),
+    revenue: team.leads.reduce((acc, s) => acc + s.amount, 0),
   }));
 
   return <TeamsView teams={rows} managers={managers} />;

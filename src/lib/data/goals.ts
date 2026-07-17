@@ -43,9 +43,10 @@ export async function getGoalsWithProgress(where: Prisma.GoalWhereInput): Promis
   const results: GoalWithProgress[] = [];
   for (const goal of goals) {
     const { start, end } = periodRange(goal);
-    const agg = await prisma.sale.aggregate({
+    const agg = await prisma.lead.aggregate({
       where: {
-        stage: "GANHO",
+        stage: "ATIVO",
+        lost: false,
         closedAt: { gte: start, lt: end },
         ...(goal.userId ? { userId: goal.userId } : {}),
         ...(goal.teamId ? { teamId: goal.teamId } : {}),

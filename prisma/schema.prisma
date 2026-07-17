@@ -1,4 +1,4 @@
-// Prisma schema — Dashboard Empresarial Premium
+// Prisma schema — Nexus (CRM de Proteção Veicular)
 // Modelo de dados para gestão comercial multi-nível (Admin / Gestor / Colaborador)
 
 generator client {
@@ -29,13 +29,23 @@ enum GoalPeriod {
   YEARLY
 }
 
-enum FunnelStage {
-  LEAD
-  CONTATO
-  PROPOSTA
+// Etapas do funil de proteção veicular (quadro Kanban)
+enum LeadStage {
+  CONTATO_REALIZADO
+  INTERACAO
+  COTACAO
   NEGOCIACAO
-  GANHO
-  PERDIDO
+  FECHAMENTO
+  PENDENCIA
+  VISTORIA
+  ATIVO
+}
+
+enum LeadSource {
+  MANUAL
+  EXECUTIVE_LINK
+  AFFILIATE_LINK
+  IMPORT
 }
 
 enum AnnouncementPriority {
@@ -77,11 +87,12 @@ model Team {
   managerId String?
   manager   User?    @relation("TeamManager", fields: [managerId], references: [id])
   members   User[]   @relation("TeamMembers")
+
   goals         Goal[]
-  sales         Sale[]
+  leads         Lead[]
   announcements Announcement[]
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 
   @@index([managerId])
 }
@@ -100,6 +111,10 @@ model User {
   admissionDate  DateTime?
   commissionRate Float      @default(0.03)
 
+  // Links pessoais para captação de leads
+  executiveCode String? @unique
+  affiliateCode String? @unique
+
   teamId String?
   team   Team?   @relation("TeamMembers", fields: [teamId], references: [id])
 
@@ -109,7 +124,8 @@ model User {
 
   managedTeams Team[] @relation("TeamManager")
 
-  sales               Sale[]
+  leads               Lead[]
+  dailyLogs           DailyLog[]
   goals               Goal[]
   notifications       Notification[]
   announcements       Announcement[]        @relation("AnnouncementAuthor")
@@ -131,13 +147,13 @@ model User {
 }
 
 model PasswordResetToken {
-  id        String   @id @default(cuid())
-  token     String   @unique
+  id        String    @id @default(cuid())
+  token     String    @unique
   userId    String
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
+  createdAt DateTime  @default(now())
 
   @@index([userId])
 }
@@ -145,12 +161,12 @@ model PasswordResetToken {
 // ---------- Commercial data ----------
 
 model Goal {
-  id             String     @id @default(cuid())
-  period         GoalPeriod
-  year           Int
-  month          Int? // 1-12, usado quando period = MONTHLY
-  quarter        Int? // 1-4, usado quando period = QUARTERLY
-  targetAmount   Float
+  id           String     @id @default(cuid())
+  period       GoalPeriod
+  year         Int
+  month        Int? // 1-12, usado quando period = MONTHLY
+  quarter      Int? // 1-4, usado quando period = QUARTERLY
+  targetAmount Float
 
   userId String?
   user   User?   @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -166,24 +182,73 @@ model Goal {
   @@index([year, month])
 }
 
-model Sale {
-  id         String      @id @default(cuid())
-  userId     String
-  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  teamId     String?
-  team       Team?       @relation(fields: [teamId], references: [id])
-  clientName String
-  product    String
-  amount     Float
-  stage      FunnelStage @default(LEAD)
-  closedAt   DateTime?
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
+// Lead/cotação de proteção veicular — card do quadro Kanban
+model Lead {
+  id     String  @id @default(cuid())
+  userId String
+  user   User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  teamId String?
+  team   Team?   @relation(fields: [teamId], references: [id])
+
+  clientName  String
+  clientPhone String?
+
+  vehicleModel String
+  plate        String?
+
+  originalValue Float? // preço "de" (riscado)
+  amount        Float // preço "por" (valor da proposta/plano)
+
+  stage      LeadStage  @default(CONTATO_REALIZADO)
+  subStatus  String? // rótulo livre por etapa (ex: "Aguardando", "Assinado")
+  tags       String[]   @default([])
+  source     LeadSource @default(MANUAL)
+
+  lost       Boolean @default(false)
+  lostReason String?
+
+  stageEnteredAt    DateTime  @default(now())
+  lastInteractionAt DateTime  @default(now())
+  closedAt          DateTime?
+
+  activities LeadActivity[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
 
   @@index([userId])
   @@index([teamId])
   @@index([stage])
   @@index([createdAt])
+}
+
+model LeadActivity {
+  id        String   @id @default(cuid())
+  leadId    String
+  lead      Lead     @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  title     String
+  done      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([leadId])
+}
+
+// Lançamento diário do vendedor (cotações, vendas, ativações)
+model DailyLog {
+  id               String   @id @default(cuid())
+  userId           String
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  date             DateTime
+  quotesCount      Int      @default(0)
+  salesCount       Int      @default(0)
+  activationsCount Int      @default(0)
+  notes            String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@unique([userId, date])
+  @@index([userId])
+  @@index([date])
 }
 
 model AgendaEvent {

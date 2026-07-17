@@ -33,7 +33,7 @@ export default async function GestorDashboardPage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard label="Receita do mês" value={formatCurrency(kpis.revenue)} icon={<DollarSign className="size-4.5" />} growth={kpis.revenueGrowth} index={0} />
-        <StatCard label="Negócios ganhos" value={String(kpis.dealsWon)} icon={<TrendingUp className="size-4.5" />} growth={kpis.dealsWonGrowth} index={1} />
+        <StatCard label="Ativações" value={String(kpis.dealsWon)} icon={<TrendingUp className="size-4.5" />} growth={kpis.dealsWonGrowth} index={1} />
         <StatCard
           label="Taxa de conversão"
           value={new Intl.NumberFormat("pt-BR", { style: "percent", maximumFractionDigits: 0 }).format(kpis.conversionRate)}
@@ -57,7 +57,7 @@ export default async function GestorDashboardPage() {
         </Card>
         <Card>
           <CardHeader>
-            <CardTitle>Funil de vendas</CardTitle>
+            <CardTitle>Funil de leads</CardTitle>
             <CardDescription>Últimos 90 dias.</CardDescription>
           </CardHeader>
           <CardContent>

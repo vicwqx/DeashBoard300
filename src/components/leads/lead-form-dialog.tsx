@@ -17,18 +17,10 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { createSale } from "@/lib/actions/sale-actions";
+import { createLead } from "@/lib/actions/lead-actions";
+import { LEAD_STAGE_OPTIONS } from "@/lib/lead-stages";
 
-const STAGE_OPTIONS = [
-  { value: "LEAD", label: "Lead" },
-  { value: "CONTATO", label: "Contato" },
-  { value: "PROPOSTA", label: "Proposta" },
-  { value: "NEGOCIACAO", label: "Negociação" },
-  { value: "GANHO", label: "Ganho" },
-  { value: "PERDIDO", label: "Perdido" },
-];
-
-export function SaleFormDialog({
+export function LeadFormDialog({
   members,
   defaultUserId,
 }: {
@@ -36,15 +28,15 @@ export function SaleFormDialog({
   defaultUserId?: string;
 }) {
   const [open, setOpen] = useState(false);
-  const [stage, setStage] = useState("LEAD");
+  const [stage, setStage] = useState("CONTATO_REALIZADO");
   const [userId, setUserId] = useState(defaultUserId ?? members?.[0]?.id ?? "");
-  const [state, formAction, isPending] = useActionState(createSale, undefined);
+  const [state, formAction, isPending] = useActionState(createLead, undefined);
 
   useEffect(() => {
     if (state?.success) {
       toast.success(state.message);
       setOpen(false);
-      setStage("LEAD");
+      setStage("CONTATO_REALIZADO");
     } else if (state?.success === false) {
       toast.error(state.message);
     }
@@ -54,13 +46,13 @@ export function SaleFormDialog({
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>
         <Button size="sm">
-          <Plus /> Nova venda
+          <Plus /> Novo lead
         </Button>
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Registrar nova venda</DialogTitle>
-          <DialogDescription>Cadastre um novo negócio no funil de vendas.</DialogDescription>
+          <DialogTitle>Registrar novo lead</DialogTitle>
+          <DialogDescription>Cadastre uma nova cotação de proteção veicular.</DialogDescription>
         </DialogHeader>
         <form action={formAction} className="flex flex-col gap-4">
           <input type="hidden" name="stage" value={stage} />
@@ -84,20 +76,22 @@ export function SaleFormDialog({
             </div>
           )}
 
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="clientName">Cliente</Label>
-            <Input id="clientName" name="clientName" placeholder="Nome do cliente ou empresa" required />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="product">Produto</Label>
-            <Input id="product" name="product" placeholder="Ex: Plano Pro" required />
-          </div>
-
           <div className="grid grid-cols-2 gap-4">
+            <div className="col-span-2 flex flex-col gap-1.5">
+              <Label htmlFor="clientName">Cliente</Label>
+              <Input id="clientName" name="clientName" placeholder="Nome do cliente" required />
+            </div>
+            <div className="col-span-2 flex flex-col gap-1.5">
+              <Label htmlFor="clientPhone">Telefone / WhatsApp</Label>
+              <Input id="clientPhone" name="clientPhone" placeholder="(00) 00000-0000" />
+            </div>
+            <div className="col-span-2 flex flex-col gap-1.5">
+              <Label htmlFor="vehicleModel">Veículo</Label>
+              <Input id="vehicleModel" name="vehicleModel" placeholder="Ex: Onix 1.0 LT 2021" required />
+            </div>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="amount">Valor (R$)</Label>
-              <Input id="amount" name="amount" type="number" min={1} step="0.01" required />
+              <Label htmlFor="plate">Placa</Label>
+              <Input id="plate" name="plate" placeholder="ABC1D23" />
             </div>
             <div className="flex flex-col gap-1.5">
               <Label htmlFor="stage">Etapa</Label>
@@ -106,7 +100,7 @@ export function SaleFormDialog({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {STAGE_OPTIONS.map((option) => (
+                  {LEAD_STAGE_OPTIONS.map((option) => (
                     <SelectItem key={option.value} value={option.value}>
                       {option.label}
                     </SelectItem>
@@ -114,11 +108,19 @@ export function SaleFormDialog({
                 </SelectContent>
               </Select>
             </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="originalValue">Valor original (R$)</Label>
+              <Input id="originalValue" name="originalValue" type="number" min={0} step="0.01" placeholder="Opcional" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="amount">Valor do plano (R$)</Label>
+              <Input id="amount" name="amount" type="number" min={1} step="0.01" required />
+            </div>
           </div>
 
           <DialogFooter>
             <Button type="submit" disabled={isPending}>
-              {isPending ? "Salvando..." : "Registrar venda"}
+              {isPending ? "Salvando..." : "Registrar lead"}
             </Button>
           </DialogFooter>
         </form>

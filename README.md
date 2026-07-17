@@ -1,16 +1,26 @@
-# Nexus Comercial — Dashboard Empresarial Premium
+# Nexus — CRM de Proteção Veicular
 
-Plataforma de gestão comercial multi-nível (Administrador / Gestor / Colaborador) com autenticação segura, RBAC, metas, ranking, funil de vendas, relatórios exportáveis e comunicação interna.
+Plataforma de gestão comercial multi-nível (Administrador / Gestor / Colaborador) para empresas de proteção veicular, com autenticação segura, RBAC, quadro Kanban de leads, importação de planilhas, lançamento diário de atividades, links pessoais de captação, metas, ranking, relatórios exportáveis e comunicação interna.
 
 ## Stack
 
 - **Next.js 15** (App Router) + **React 19** + **TypeScript**
 - **Tailwind CSS v4** + componentes no padrão shadcn/ui (Radix UI primitives, escritos manualmente neste projeto)
+- **@dnd-kit** para o quadro Kanban com arrastar-e-soltar
+- **xlsx (SheetJS)** para leitura de planilhas na importação de leads
 - **Framer Motion** para micro-animações
 - **PostgreSQL** + **Prisma ORM 7** (driver adapter `@prisma/adapter-pg`)
 - **NextAuth (Auth.js) v5** — Credentials Provider, sessão JWT, RBAC via middleware
 - **Recharts** para gráficos
 - **exceljs** / **jsPDF** para exportação de relatórios (Excel/PDF), CSV nativo
+
+## Funcionalidades principais
+
+- **Quadro Kanban de leads** com 8 etapas (Contato Realizado → Interação → Cotação → Negociação → Fechamento → Pendência → Vistoria → Ativo), arrastar-e-soltar entre colunas, marcação de "perdido".
+- **Importação de planilha** (.xlsx/.xls/.csv) com mapeamento de colunas e conversão em leads.
+- **Links pessoais** (executivo e afiliado) por vendedor — página pública de cotação (`/cotacao/[code]`) que gera leads automaticamente.
+- **Lançamento diário** de cotações, vendas e ativações por vendedor, com visão agregada para o gestor.
+- Gestão de usuários, equipes, metas, ranking, comunicados, aprovações, documentos, treinamentos, auditoria e relatórios exportáveis.
 
 ## Setup local
 
@@ -63,14 +73,15 @@ Plataforma de gestão comercial multi-nível (Administrador / Gestor / Colaborad
 
 ## Arquitetura
 
-- `src/app` — rotas (App Router), separadas por papel: `/admin`, `/gestor`, `/colaborador`, além de `/login`, `/forgot-password`, `/reset-password`.
+- `src/app` — rotas (App Router), separadas por papel: `/admin`, `/gestor`, `/colaborador`, além de `/login`, `/forgot-password`, `/reset-password`, `/cotacao/[code]` (pública).
 - `src/auth.ts` / `src/auth.config.ts` — configuração do NextAuth (Credentials + RBAC).
 - `src/middleware.ts` — proteção de rotas por papel.
-- `src/lib/data` — camada de acesso a dados (KPIs, funil, ranking, metas) com escopo por `GLOBAL` / `TEAM` / `USER`.
-- `src/lib/actions` — Server Actions (mutações): usuários, equipes, metas, comunicados, aprovações, documentos, treinamentos, relatórios, autenticação.
+- `src/lib/data` — camada de acesso a dados (KPIs, funil, ranking, metas, leads) com escopo por `GLOBAL` / `TEAM` / `USER`.
+- `src/lib/actions` — Server Actions (mutações): usuários, equipes, leads, metas, comunicados, aprovações, documentos, treinamentos, relatórios, lançamento diário, importação em massa, autenticação.
+- `src/components/leads` — quadro Kanban, card de lead, formulário de lead, importador de planilha.
 - `src/components/ui` — componentes de design system (estilo shadcn/ui, escritos à mão sobre Radix UI).
-- `prisma/schema.prisma` — modelo de dados completo.
-- `prisma/seed.ts` — dados de demonstração (usuários, equipes, vendas, metas, comunicados, agenda, conquistas).
+- `prisma/schema.prisma` — modelo de dados completo (`Lead`, `DailyLog`, `Goal`, `User`, `Team`, etc).
+- `prisma/seed.ts` — dados de demonstração (usuários, equipes, leads, metas, lançamentos diários, comunicados, agenda, conquistas).
 
 ## Segurança
 

@@ -70,6 +70,8 @@ export async function gestorCreateCollaborator(
       teamId: session.user.teamId,
       managerId: session.user.id,
       passwordHash,
+      executiveCode: nanoid(8),
+      affiliateCode: nanoid(8),
     },
   });
 
@@ -136,6 +138,8 @@ export async function createUser(_prevState: ActionResult | undefined, formData:
       managerId: parsed.data.managerId || undefined,
       commissionRate: parsed.data.commissionRate,
       passwordHash,
+      executiveCode: nanoid(8),
+      affiliateCode: nanoid(8),
     },
   });
 

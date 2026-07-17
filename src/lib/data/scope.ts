@@ -2,7 +2,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 export type Scope = { level: "GLOBAL" } | { level: "TEAM"; teamId: string } | { level: "USER"; userId: string };
 
-export function saleScopeWhere(scope: Scope): Prisma.SaleWhereInput {
+export function leadScopeWhere(scope: Scope): Prisma.LeadWhereInput {
   switch (scope.level) {
     case "GLOBAL":
       return {};
